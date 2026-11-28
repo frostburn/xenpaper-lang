@@ -1191,6 +1191,16 @@ describe('Xenpaper surface grammar', () => {
     expect(items[2].operator).toBe('-')
   })
 
+  it('keeps to as a MOS pitch and recognizes @to beside a MOS pitch', () => {
+    expect(parse('to@to 1/16').body[0]).toMatchObject({
+      type: 'BinaryExpression',
+      operator: '@to',
+      left: { type: 'PitchLiteral', nominal: { system: 'mos', value: 'to' } },
+      right: { type: 'RatioLiteral' },
+    })
+    expect(parse('@tone').body[0]).toMatchObject({ type: 'Directive', name: 'tone' })
+  })
+
   it('parses a parallel composition of degrees', () => {
     const program = parse('0, 1, 2, -3')
     const branches = (program.body[0] as SyntaxNode).branches as SyntaxNode[]

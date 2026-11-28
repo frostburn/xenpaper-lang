@@ -12,6 +12,8 @@ import {
   type ContainerValue,
   type EvaluatedLiteral,
   type LexicalEnvironment,
+  type PitchContext,
+  type PitchOffsetValue,
   type SourceOrigin,
 } from './types.js'
 
@@ -114,6 +116,8 @@ const signatures = {
   slice: ['integer', 'integer', 'integer'],
   pitch: ['ratio'],
   ratio: ['pitch'],
+  currentScale: [],
+  currentEquave: [],
   flat: ['container'],
   sorted: ['container'],
   sort: ['container'],
@@ -161,6 +165,7 @@ function convert(item: EvaluatedLiteral, target: 'pitch' | 'ratio'): EvaluatedLi
 
 export function evaluateBuiltinCall(
   node: Extract<Expression, { type: 'CallExpression' }>,
+  context: PitchContext,
   environment: LexicalEnvironment,
   evaluate: ExpressionEvaluator,
   invoke: CallbackEvaluator,
@@ -238,6 +243,15 @@ export function evaluateBuiltinCall(
     }
   }
   if (name === 'pitch' || name === 'ratio') return { value: convert(args[0]!, name), diagnostics }
+  if (name === 'currentScale' || name === 'currentEquave') {
+    const origins: SourceOrigin[] = [{ role: 'literal', location: node.location }]
+    const offset = (value: Value): PitchOffsetValue => ({ kind: 'pitchOffset', value, origins })
+    const value: EvaluatedLiteral =
+      name === 'currentEquave'
+        ? offset(context.degreeEquave)
+        : { ...container(context.degrees.map(offset), origins), composition: 'sequence' }
+    return { value, diagnostics }
+  }
   const higherOrder = name === 'arrayMap' || name === 'arrayReduce'
   function collection(index: number) {
     const input = args[index]!

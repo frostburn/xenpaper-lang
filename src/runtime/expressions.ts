@@ -848,6 +848,32 @@ function geometricModulo(
   return result('scalar', value, operatorOrigins(left, right, node))
 }
 
+function roundToGrid(
+  left: ArithmeticValue,
+  right: ArithmeticValue,
+  operator: '@to' | 'by',
+  node: Expression,
+): EvaluatedLiteral {
+  if (left.kind === 'absolutePitch' || right.kind === 'absolutePitch')
+    throw new TypeError(`Operator ${operator} requires scalars or pitch offsets.`)
+
+  const logarithmic = operator === 'by'
+  function gridValue(operand: ScalarValue | PitchOffsetValue) {
+    if (logarithmic && operand.kind === 'scalar') return Value.pitch(operand.value)
+    if (!logarithmic && operand.kind === 'pitchOffset') return Value.ratio(operand.value)
+    return operand.value
+  }
+  const rounded = gridValue(left).roundTo(gridValue(right))
+  const origins = operatorOrigins(left, right, node)
+  if (left.kind === 'scalar')
+    return result('scalar', logarithmic ? Value.ratio(rounded) : rounded, origins)
+  if (logarithmic) return result('pitchOffset', rounded, origins)
+  return {
+    ...result('pitchOffset', Value.pitch(rounded), origins),
+    ...(isPositiveRationalRatio(rounded) && { justIntonation: true }),
+  }
+}
+
 function logarithmicDivision(
   left: EvaluatedLiteral,
   right: EvaluatedLiteral,
@@ -962,6 +988,9 @@ function binary(
     case 'rd':
     case 'rdc':
       return geometricModulo(left, right, operator === 'rdc', node)
+    case '@to':
+    case 'by':
+      return roundToGrid(left, right, operator, node)
     case '/_':
       return logarithmicDivision(left, right, node)
     case '**': {
@@ -1517,19 +1546,26 @@ export function evaluateExpression(
         const called = evaluateFunctionCall(node, mapping, environment, evaluate)
         if (called) return called
         if (node.callee === 'fit') return evaluateFitCall(node, mapping, environment)
-        return evaluateBuiltinCall(node, environment, evaluate, (callable, args) =>
-          evaluateCallable(
-            callable,
-            {
-              callee:
-                callable.kind === 'function' ? callable.definition.declaration.name.name : 'lambda',
-              location: node.location,
-            },
-            args,
-            mapping,
-            environment,
-            evaluate,
-          ),
+        return evaluateBuiltinCall(
+          node,
+          pitchContextFor(mapping),
+          environment,
+          evaluate,
+          (callable, args) =>
+            evaluateCallable(
+              callable,
+              {
+                callee:
+                  callable.kind === 'function'
+                    ? callable.definition.declaration.name.name
+                    : 'lambda',
+                location: node.location,
+              },
+              args,
+              mapping,
+              environment,
+              evaluate,
+            ),
         )
       }
       case 'ConditionalExpression':

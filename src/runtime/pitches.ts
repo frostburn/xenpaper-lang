@@ -686,7 +686,7 @@ export function applyPitchContextChange(
       continue
     }
     if (statement.target.type === 'ContextNameTarget' && statement.target.name === 'equave') {
-      const evaluated = evaluateExpression(statement.value, context)
+      const evaluated = evaluateExpression(statement.value, context, environment)
       if (
         !('value' in evaluated) ||
         evaluated.value.kind === 'absolutePitch' ||

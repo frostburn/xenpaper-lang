@@ -211,6 +211,14 @@ to `[1, e)` and `rdc` wraps to `(1, e]`. Reduction preserves exactness when
 both operands are exact and also supports inexact ratios. All four operators
 apply elementwise to containers.
 
+`a @to b` rounds to the nearest multiple of `b` in linear space. It treats
+pitch offsets as frequency ratios while rounding. The `@` distinguishes the
+operator from the Diamond-MOS pitch `to`. `a by b` rounds in pitch space
+using distance in cents. For ratios, that means rounding to the nearest power
+of `b`. Both operators have multiplicative precedence, apply elementwise to
+containers, and choose the higher value at a midpoint. `@to` requires a nonzero
+step. `by` takes positive ratios or pitch offsets, with a non-unison step.
+
 Built-in calls use the same contextual coercions as annotated function
 parameters: a bare integer passed to `pitch()` is a scalar ratio, one passed to
 `ratio()` is a scale degree, and the combination count in `kCombinations()` is
@@ -405,6 +413,29 @@ The reduced guide is subject to the harmonic segment limit of 10,000 members.
 ```text
 {scale <- eulerGenus(45)}
 0 1 2 3 4 5 6
+```
+
+`currentScale()` returns the prevailing scale as a sequence of realized pitch
+offsets in degree order. The sequence omits implicit unison.
+`currentEquave()` returns the pitch offset used when degrees wrap, which can
+differ from the last scale entry. These values can be saved and used later.
+
+```text
+{12edo}
+{scale <- currentScale() @to 1/16}
+0 1 4 7 12
+
+{scale <- eulerGenus(45)}
+{scale <- currentScale() by 1\31}
+0 1 2 3 4 5 6
+```
+
+A scale assignment sets the equave to its final entry. Save and restore the
+equave explicitly to keep it when replacing or removing that entry.
+
+```text
+let period <- currentEquave()
+{scale <- currentScale()[slice(0, -1)]; equave <- period}
 ```
 
 ## Note ties

@@ -646,6 +646,46 @@ ${tuning} 'tone ^tone 'step ^step 'difference ^difference`,
     )
   })
 
+  it('rounds the active EDO scale to exact harmonics', () => {
+    const result = shape('{12edo}{scale <- currentScale() @to 1/16} 0 1 4 7 12 13') as SequenceShape
+    const notes = result.children.filter((child) => child.kind === 'attack')
+    expect(notes).toHaveLength(6)
+    const ratios = [1, 17 / 16, 5 / 4, 3 / 2, 2, 17 / 8]
+    notes.forEach((note, index) => {
+      expect(note.pitch.value.strictEquals(Value.pitch(ratios[index]!))).toBe(true)
+    })
+  })
+
+  it('rounds a scale set earlier in the same context block to exact EDO steps', () => {
+    const source = String.raw`{scale <- 9/8 5/4 3/2 2/1; scale <- currentScale() by 1\31} 0 1 2 3 4`
+    const notes = (shape(source) as SequenceShape).children.filter(
+      (child) => child.kind === 'attack',
+    )
+    expect(notes).toHaveLength(5)
+    const steps = [0, 5, 10, 18, 31]
+    notes.forEach((note, index) => {
+      expect(note.pitch.value.strictEquals(Value.equalDivision(steps[index]!, 31))).toBe(true)
+    })
+  })
+
+  it('reads a separate equave and retains captured degrees after changing the scale', () => {
+    const source = `
+{scale <- 9/8 2/1; equave <- 3/1}
+let period <- currentEquave() $
+let degrees <- currentScale() $
+{scale <- degrees[0]; equave <- period}
+0d 1d 2d currentEquave() degrees[-1]
+`
+    const notes = (shape(source) as SequenceShape).children.filter(
+      (child) => child.kind === 'attack',
+    )
+    expect(notes).toHaveLength(5)
+    const ratios = [1, 9 / 8, 27 / 8, 3, 2]
+    notes.forEach((note, index) => {
+      expect(note.pitch.value.strictEquals(Value.pitch(ratios[index]!))).toBe(true)
+    })
+  })
+
   it('moves the root to a scale degree', () => {
     const result = shape('{200c 400c 700c 1200c}{root <- 3} 0 1') as SequenceShape
     const attacks = result.children.filter((child) => child.kind === 'attack')
