@@ -388,6 +388,32 @@ export class Value {
     return this.add(other.neg())
   }
 
+  /** Round to a multiple in the value's domain, choosing the greater value on ties. */
+  roundTo(input: ValueInput): Value {
+    const other = coerceValue(input)
+    this.assertCompatible(other, 'round')
+    if (other.isZero()) throw new RangeError('Rounding step must be nonzero.')
+
+    const grid = other.compare(other.sub(other)) < 0 ? other.neg() : other
+    const steps = this.dimensions.equals({ pitch: 1 }) ? this.log(grid) : this.div(grid)
+    const exact = steps.exactRational()
+    if (exact) return exact.d === 1 ? this : grid.mul(new Value(exact.round()))
+
+    // An exact integer can be represented by its prime factors even when it
+    // is too large to fit in a Fraction. It is already on the grid.
+    if (
+      steps.magnitude.kind === 'exact' &&
+      [...steps.magnitude.value.exponents.values()].every((power) => {
+        const exponent = new Fraction(power)
+        return exponent.d === 1 && exponent.s >= 0
+      })
+    )
+      return this
+
+    const rounded = Math.round(steps.valueOf())
+    return grid.mul(Number.isSafeInteger(rounded) ? new Value(rounded) : Value.real(rounded))
+  }
+
   /** Mathematical modulo for any pair of values that can be compared and subtracted. */
   mmod(input: ValueInput): Value {
     const other = coerceValue(input)

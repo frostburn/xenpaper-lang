@@ -274,6 +274,11 @@ MultiplicativeOperator
   / "mod"i !IdentifierContinue { return "mod"; }
   / "rdc"i !IdentifierContinue { return "rdc"; }
   / "rd"i !IdentifierContinue { return "rd"; }
+  / RoundToOperator
+  / "by"i !IdentifierContinue { return "by"; }
+
+RoundToOperator
+  = "@to"i !IdentifierContinue { return "@to"; }
 
 PowerExpression
   = left:UnaryExpression
@@ -592,6 +597,7 @@ LoopJump
 OperatorToken
   = ComparisonOperator
   / LogicalOperator
+  / RoundToOperator
   / "@not"i !IdentifierContinue
 
 Directive

@@ -394,6 +394,61 @@ describe('arithmetic expression evaluation', () => {
     expect(evaluate('4s modc 2s').value.strictEquals(Value.seconds(2))).toBe(true)
   })
 
+  it.each([
+    ['9/5 @to 1/4', '7/4'],
+    ['17/32 @to 1/16', '9/16'],
+    ['-5/4 @to -1/2', '-1/1'],
+    ['0.23s @to 0.1s', '0.2s'],
+    ['1.1r @to 1/2', '1/1'],
+    ['(2 ** 2000) @to 1', '2 ** 2000'],
+    [String.raw`7\12 @to 1/16`, 'pitch(3/2)'],
+    ['7/5 by 2', '1/1'],
+    ['10/7 by 2', '2/1'],
+    ['sqrt(2) by 2', '2/1'],
+    ['sqrt(1/2) by 1/2', '1/1'],
+    ['-150c by -100c', '-100c'],
+    [String.raw`5/4 by 1\31`, String.raw`ratio(10\31)`],
+  ])('rounds %s to %s exactly', (source, expected) => {
+    const rounded = evaluate(source)
+    const target = evaluate(expected)
+    expect(rounded.kind).toBe(target.kind)
+    expect(rounded.value.strictEquals(target.value)).toBe(true)
+  })
+
+  it.each(['@TO', 'BY'])('parses %s at multiplicative precedence', (operator) => {
+    expect(evaluate(`1 + 3 ** 2 ${operator} 3 * 2`).value.strictEquals(19)).toBe(true)
+  })
+
+  it('rounds nested containers elementwise and keeps their composition', () => {
+    const rounded = evaluate('[(10/7, 7/5) (5/4 4/3)] by 2/1')
+    expect(rounded).toMatchObject({ kind: 'container', normalized: true, composition: 'sequence' })
+    if (rounded.kind !== 'container') throw new Error('Expected a container.')
+    expect(
+      rounded.values.map((branch) => {
+        if (branch.kind !== 'container') throw new Error('Expected a nested container.')
+        return [branch.composition, branch.values.map((note) => note.value.valueOf())]
+      }),
+    ).toEqual([
+      ['parallel', [2, 1]],
+      ['sequence', [1, 1]],
+    ])
+  })
+
+  it.each([
+    ['1 @to 0', 'XP_TYPE_MISMATCH', 'Rounding step must be nonzero.'],
+    ['1 by 1', 'XP_TYPE_MISMATCH', 'Rounding step must be nonzero.'],
+    [
+      '-1/1 by 2',
+      'XP_DIMENSION_MISMATCH',
+      'Pitch conversion requires a positive dimensionless ratio.',
+    ],
+    ['1s @to 1beat', 'XP_DIMENSION_MISMATCH', 'Cannot round incompatible dimensions'],
+  ])('diagnoses an invalid grid or target in %s', (source, code, message) => {
+    expect(evaluateExpression(expression(source)).diagnostics).toMatchObject([
+      { code, message: expect.stringContaining(message) },
+    ])
+  })
+
   it('supports division in the pitch domain and logarithmic division for ratios', () => {
     expect(evaluate('M3 / M2').value.equals(2)).toBe(true)
     expect(evaluate('81/64 /_ 9/8').value.equals(2)).toBe(true)
