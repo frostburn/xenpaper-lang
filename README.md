@@ -416,9 +416,23 @@ The reduced guide is subject to the harmonic segment limit of 10,000 members.
 ```
 
 `currentScale()` returns the prevailing scale as a sequence of realized pitch
-offsets in degree order. The sequence omits implicit unison.
+offsets in degree order. The sequence includes the final scale entry and omits
+implicit unison.
 `currentEquave()` returns the pitch offset used when degrees wrap, which can
 differ from the last scale entry. These values can be saved and used later.
+
+Scale entries can mix pitch intervals and positive frequency quantities.
+Xenpaper divides each frequency by the active root frequency when it assigns
+the scale. The resulting pitch offsets follow later root changes.
+
+```text
+{root <- 220Hz; scale <- 275Hz 330Hz 440Hz}
+0 1 2 3
+```
+
+Those degrees play 220, 275, 330, and 440 Hz. `currentScale()` returns pitch
+offsets for `5/4`, `3/2`, and `2/1`. The final entry sets the equave, so
+`currentEquave()` returns the octave.
 
 ```text
 {12edo}

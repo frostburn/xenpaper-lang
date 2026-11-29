@@ -574,7 +574,11 @@ export function applyPitchContextChange(
           isCallableValue(value)
         )
           throw new TypeError('Degree assignments require pitch intervals.')
-        return value.kind === 'pitchOffset' ? value.value : Value.pitch(value.value)
+        if (value.kind === 'pitchOffset') return value.value
+        const ratio = value.value.dimensions.equals({ seconds: -1 })
+          ? value.value.div(context.rootFrequency)
+          : value.value
+        return Value.pitch(ratio)
       })
       if (!degrees.length) throw new TypeError('A degree assignment cannot be empty.')
       context = { ...context, degrees, degreeEquave: degrees[degrees.length - 1]! }
