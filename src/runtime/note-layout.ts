@@ -1,12 +1,17 @@
 import { Fraction } from 'xen-dev-utils/fraction'
 import type { Diagnostic } from '../diagnostics.js'
-import type { AttackShape, ContinueShape, ScoreShape, SourceOrigin } from './types.js'
+import type { AttackShape, ContinueShape, NoteRelease, ScoreShape, SourceOrigin } from './types.js'
+
+const zero = new Fraction(0)
+const one = new Fraction(1)
 
 /** A written rhythmic slot and the sounding note it contributes can have different endpoints. */
 export interface PlacedNote {
   readonly pitch: AttackShape['pitch']
   start: Fraction
   duration: Fraction
+  readonly articulation?: Fraction
+  release?: NoteRelease
   origins: readonly SourceOrigin[]
   automation: AttackShape['automation']
   glideComplete?: boolean
@@ -28,7 +33,27 @@ interface PlacedShape {
   end: Fraction
 }
 
-export type Sound = Pick<AttackShape, 'pitch' | 'duration' | 'origins' | 'automation'>
+type ReleaseSource = Pick<AttackShape, 'duration' | 'articulation' | 'release'>
+
+export function releaseFor(note: ReleaseSource): NoteRelease {
+  return (
+    note.release ?? {
+      start: zero,
+      duration: note.duration,
+      articulation: note.articulation ?? one,
+    }
+  )
+}
+
+export function scaleRelease(release: NoteRelease, factor: Fraction): NoteRelease {
+  return {
+    ...release,
+    start: release.start.mul(factor),
+    duration: release.duration.mul(factor),
+  }
+}
+
+export type Sound = Pick<AttackShape, 'pitch' | 'origins' | 'automation'> & ReleaseSource
 type Control = Exclude<
   ScoreShape,
   { kind: 'attack' | 'rest' | 'continue' | 'sequence' | 'parallel' }
@@ -65,8 +90,11 @@ export function layoutNotes(shape: ScoreShape, visitor?: LayoutVisitor) {
       pitch: source.pitch,
       start,
       duration: source.duration,
+      articulation: source.articulation,
+      release: source.release,
       origins: source.origins,
       automation: source.automation,
+      glideComplete: source.release !== undefined,
     }
   }
   function visit(node: ScoreShape, start: Fraction, active?: SustainTarget) {
@@ -119,9 +147,26 @@ export function layoutNotes(shape: ScoreShape, visitor?: LayoutVisitor) {
         for (let i = active.first; i < active.last; i++) {
           const note = notes[i]!
           if (tieEnd && !note.start.add(note.duration).equals(tieEnd)) continue
+          const previousDuration = note.duration
           note.start = anchor.add(note.start.sub(anchor).mul(factor))
           note.duration =
             tieEnd || !unit.n ? note.duration.add(node.duration) : note.duration.mul(factor)
+          const target = node.glissandoTargets?.[i - active.first]
+          if (target) {
+            const extension = note.duration.sub(previousDuration)
+            const release = target.duration.n
+              ? scaleRelease(releaseFor(target), extension.div(target.duration))
+              : { ...releaseFor(target), duration: extension }
+            note.release = { ...release, start: previousDuration.add(release.start) }
+          } else if (note.release) {
+            note.release =
+              slot && !tieEnd && unit.n
+                ? scaleRelease(note.release, factor)
+                : {
+                    ...note.release,
+                    duration: note.release.duration.add(note.duration.sub(previousDuration)),
+                  }
+          }
           note.origins = [...note.origins, ...node.origins]
           if (node.extendsAutomation === false) note.glideComplete = true
           if (note.automation && !note.glideComplete) {

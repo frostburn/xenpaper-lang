@@ -30,7 +30,7 @@ import type { ExpressionEvaluationResult } from './expressions.js'
 import { DYNAMIC_VELOCITIES, resolveDirective } from './directives.js'
 import { Visitor, type VisitorEvaluation } from './visitor.js'
 import { contextAt } from './initialization.js'
-import { layoutNotes } from './note-layout.js'
+import { layoutNotes, scaleRelease } from './note-layout.js'
 import { capturePrints } from './printing.js'
 import { materializeScoreContinuations, tieScoreShapes } from './ties.js'
 import { EMPTY_LEXICAL_ENVIRONMENT, extendLexicalEnvironment, isCallableValue } from './types.js'
@@ -304,6 +304,27 @@ function mapAttacks(shape: ScoreShape, update: (attack: AttackShape) => AttackSh
 function scaleShape(shape: ScoreShape, factor: Fraction): ScoreShape {
   const duration = shape.duration.mul(factor)
   switch (shape.kind) {
+    case 'attack': {
+      const { automation, release } = shape
+      return {
+        ...shape,
+        duration,
+        ...(release && { release: scaleRelease(release, factor) }),
+        ...(automation && {
+          automation: {
+            ...automation,
+            duration: automation.duration.mul(factor),
+            ...(automation.segments && {
+              segments: automation.segments.map((segment) => ({
+                ...segment,
+                start: segment.start.mul(factor),
+                duration: segment.duration.mul(factor),
+              })),
+            }),
+          },
+        }),
+      }
+    }
     case 'sequence':
       return {
         ...shape,
@@ -362,6 +383,20 @@ function trimShape(shape: ScoreShape, cutoff: Fraction): ScoreShape {
     })
     return { ...shape, duration, children }
   }
+  if (shape.kind === 'attack' && shape.release && !duration.equals(shape.duration)) {
+    const release = shape.release
+    const start = release.start.compare(duration) < 0 ? release.start : duration
+    const span = duration.sub(start)
+    return {
+      ...shape,
+      duration,
+      release: {
+        ...release,
+        start,
+        duration: release.duration.compare(span) < 0 ? release.duration : span,
+      },
+    }
+  }
   return { ...shape, duration }
 }
 
@@ -409,6 +444,13 @@ function attackSpans(shape: ScoreShape): Map<AttackShape, Fraction> {
   }
   visit(shape, { active: [] })
   return spans
+}
+
+function glideArticulation(attack: AttackShape, duration: Fraction): Fraction | undefined {
+  const { release } = attack
+  if (!release || !duration.n) return attack.articulation
+  const finalSlot = release.duration.add(duration.sub(attack.duration))
+  return release.start.add(finalSlot.mul(release.articulation)).div(duration)
 }
 
 function annotateRepeatAppearances(
@@ -467,9 +509,16 @@ function holdAttacks(
   const hold = (current: ScoreShape, start: Fraction): ScoreShape => {
     if (current.kind === 'attack') {
       attackCount++
+      const heldDuration = duration.sub(start)
       const held: AttackShape = {
         ...current,
-        duration: duration.sub(start),
+        duration: heldDuration,
+        ...(current.release && {
+          release: {
+            ...current.release,
+            duration: current.release.duration.add(heldDuration.sub(current.duration)),
+          },
+        }),
         origins: [...current.origins, ...markOrigins],
       }
       return {
@@ -2263,7 +2312,9 @@ function evaluateScorePass(
             const to = attacks(target.shape)
             const sourceTree = pitchTree(sourceShape)
             const targetTree = pitchTree(target.shape)
-            const { diagnostics: continuationDiagnostics } = layoutNotes(target.shape)
+            const { notes: targetNotes, diagnostics: continuationDiagnostics } = layoutNotes(
+              target.shape,
+            )
             if (continuationDiagnostics.length)
               results[targetIndex] = {
                 diagnostics: [...target.diagnostics, ...continuationDiagnostics],
@@ -2306,6 +2357,7 @@ function evaluateScorePass(
                           toRootPitch: destination.rootPitch,
                           start: new Fraction(0),
                           duration,
+                          articulation: glideArticulation(shape, duration),
                         },
                       ],
                     },
@@ -2347,6 +2399,7 @@ function evaluateScorePass(
                               toRootPitch: destination.rootPitch,
                               start: segmentStart ?? previous.duration,
                               duration,
+                              articulation: glideArticulation(segmentSource, duration),
                             },
                           ],
                         },
@@ -2355,17 +2408,20 @@ function evaluateScorePass(
                   }
               }
               const chainedSource = target.shape
-              results[targetIndex] = target.shape.duration.n
-                ? {
-                    ...target,
-                    shape: {
-                      kind: 'continue',
-                      duration: target.shape.duration,
-                      origins: target.shape.origins,
-                      extendsAutomation: false,
-                    },
-                  }
-                : { ...target, shape: sequence([], target.shape.origins) }
+              results[targetIndex] = {
+                ...target,
+                shape: {
+                  kind: 'continue',
+                  duration: target.shape.duration,
+                  origins: target.shape.origins,
+                  extendsAutomation: false,
+                  glissandoTargets: targetNotes.map(({ duration, articulation, release }) => ({
+                    duration,
+                    articulation,
+                    release,
+                  })),
+                },
+              }
               gliss = gliss.chainRequested
                 ? {
                     indices: [targetIndex],

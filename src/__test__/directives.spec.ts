@@ -478,6 +478,51 @@ describe('directive runtime', () => {
     expect('score' in result).toBe(false)
   })
 
+  it.each([
+    ['@art(25%) @gliss 0 7 12', '5/4', [['0', '1/4']], ['0', '2']],
+    ['@gliss 0 @art(50%) 7 12', '3/2', [['0', '1']], ['0', '2']],
+    ['@art(25%) @gliss 0 7?', '1', [['0', '1/4']], ['0']],
+    ['@art(25%) @gliss 0 7 = 12', '3/2', [['0', '1/4']], ['0', '3']],
+    ['[@art(25%) @gliss 0 7] 12', '5/8', [['0', '1/8']], ['0', '1']],
+    ['@gliss (@art(50%) 0 -> 0) 7', '3', [['0', '3/2']], ['0']],
+    ['@art(200%) @gliss 0 @art(0%) 7', '2', [['0', '2']], ['0']],
+    [
+      '@art(25%) @gliss 0 @art(50%) @gliss 7 @art(75%) 12 0',
+      '11/4',
+      [
+        ['0', '1/4'],
+        ['1', '1/2'],
+      ],
+      ['0', '3'],
+    ],
+  ] as const)(
+    'articulates each glide and its held target in %s',
+    (source, end, segments, starts) => {
+      const playback = notes(source)
+      const slide = playback[0]!
+      expect(playback.map(({ start }) => start.toFraction())).toEqual(starts)
+      expect(slide.duration.toFraction()).toBe(end)
+      expect(slide.automation?.duration.toFraction()).toBe(segments[0][1])
+      expect(
+        slide.automation?.segments?.map(({ start, duration }) => [
+          start.toFraction(),
+          duration.toFraction(),
+        ]),
+      ).toEqual(segments)
+    },
+  )
+
+  it('uses the release articulation of each glissando target voice', () => {
+    const events = notes('@gliss (0, 4) ((@art(25%) 7), (@art(50%) 11)) 12')
+    expect(
+      events.map(({ start, duration }) => [start.toFraction(), duration.toFraction()]),
+    ).toEqual([
+      ['0', '5/4'],
+      ['0', '3/2'],
+      ['2', '1'],
+    ])
+  })
+
   it('keeps the glide duration separate from a held target', () => {
     const targetHold = notes('@gliss C G')
     const continuedTargetHold = notes('@gliss C G =')

@@ -3,7 +3,7 @@ import type { Program } from '../parser.js'
 import type { Diagnostic } from '../diagnostics.js'
 import { DYNAMIC_VELOCITIES } from './directives.js'
 import { evaluateProgramSemantics } from './score-shape.js'
-import { layoutNotes, type PlacedNote } from './note-layout.js'
+import { layoutNotes, releaseFor, type PlacedNote } from './note-layout.js'
 import type {
   AttackShape,
   BeatTimedMarkerEvent,
@@ -99,31 +99,71 @@ function marker(
 type ScheduledNote = {
   event: BeatTimedNoteEvent
   timing: PlacedNote
-  articulation: Fraction
   groove?: Groove | null
 }
 type PlaybackScope = { groove?: Groove | null; drones: PlacedNote[] }
+
+function articulateAutomation(note: PlacedNote): PlacedNote['automation'] {
+  const { automation } = note
+  if (!automation) return
+  const segments = automation.segments?.map(({ articulation, ...segment }, index, authored) => {
+    const duration = (index ? segment.duration : automation.duration).mul(articulation ?? one)
+    const next = authored[index + 1]?.start.sub(segment.start)
+    return {
+      ...segment,
+      duration: next && duration.compare(next) > 0 ? next : duration,
+    }
+  })
+  return {
+    ...automation,
+    duration: segments?.[0]?.duration ?? automation.duration.mul(note.articulation ?? one),
+    ...(segments && { segments }),
+  }
+}
 
 function perform(
   note: ScheduledNote,
   timeline: Flattened | undefined,
   offset: Fraction,
 ): BeatTimedNoteEvent {
-  const { timing, articulation } = note
-  const { start, duration, automation, origins } = timing
-  const event = { ...note.event, start, duration, automation, origins }
+  const { timing } = note
+  const { start, origins } = timing
+  const automation = articulateAutomation(timing)
+  const event = { ...note.event, start, automation, origins }
+  const release = releaseFor(timing)
   const absolute = start.add(offset)
   const groove =
     note.groove === undefined
       ? timeline?.grooveChanges.findLast((change) => change.start.compare(absolute) <= 0)?.groove
       : note.groove
-  if (!groove) return { ...event, duration: event.duration.mul(articulation) }
+  if (!groove) {
+    const duration = release.start.add(release.duration.mul(release.articulation))
+    const lastGlide = automation?.segments?.at(-1)
+    const glideEnd = lastGlide ? lastGlide.start.add(lastGlide.duration) : automation?.duration
+    const authored = timing.automation
+    const segments = authored?.segments
+    const last = segments && segments.length > 1 ? segments.at(-1) : undefined
+    const writtenGlideEnd = last ? last.start.add(last.duration) : authored?.duration
+    // A legato glide may outlast the target's gate. A written tail cut still
+    // clips a glide whose nominal endpoint lies beyond the remaining slot.
+    const overhang =
+      glideEnd &&
+      writtenGlideEnd &&
+      glideEnd.compare(writtenGlideEnd) > 0 &&
+      writtenGlideEnd.compare(timing.duration) <= 0 &&
+      glideEnd.compare(duration) > 0
+    return { ...event, duration: overhang ? glideEnd : duration }
+  }
   const onset = sample(groove, absolute)
-  const release = sample(groove, absolute.add(event.duration))
+  const slotStart = absolute.add(release.start)
+  const slot = release.start.n ? sample(groove, slotStart) : onset
+  const end = sample(groove, slotStart.add(release.duration))
   return {
     ...event,
     start: onset.beat.sub(offset),
-    duration: release.beat.sub(onset.beat).mul(articulation).mul(onset.articulation),
+    duration: slot.beat
+      .sub(onset.beat)
+      .add(end.beat.sub(slot.beat).mul(release.articulation).mul(slot.articulation)),
     dynamic: event.dynamic.mul(onset.dynamic),
   }
 }
@@ -168,7 +208,6 @@ export function flattenScoreSemantics(
       events.push({
         timing,
         groove: scope.groove,
-        articulation: node.articulation ?? one,
         event: {
           kind: 'note',
           start: timing.start,
@@ -200,7 +239,7 @@ export function flattenScoreSemantics(
               start,
             )
             scope.drones.push(timing)
-            events.push({ timing, groove: scope.groove, articulation: one, event })
+            events.push({ timing, groove: scope.groove, event })
           }
         }
       } else if (node.kind !== 'clef' && node.kind !== 'key-signature')
