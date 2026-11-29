@@ -591,6 +591,50 @@ ${tuning} 'tone ^tone 'step ^step 'difference ^difference`,
     )
   })
 
+  it.each(['{root <- 220Hz; scale <- 275Hz 3/2 0.66kHz}', '{root <- 220Hz}{275Hz 3/2 0.66kHz}'])(
+    'plays frequency-based degrees from %s and transposes them after a root change',
+    (tuning) => {
+      const result = shape(`${tuning} 0 1 2 3 4 {root <- 440Hz} 0 1 2 3 4`) as SequenceShape
+      const attacks = result.children.filter((child) => child.kind === 'attack')
+      const middleC = 440 / 2 ** (3 / 4)
+      const frequencies = [220, 275, 330, 660, 825, 440, 550, 660, 1320, 1650]
+
+      expect(attacks).toHaveLength(frequencies.length)
+      frequencies.forEach((frequency, index) => {
+        expect(attacks[index]!.pitch.value.valueOf()).toBeCloseTo(
+          1200 * Math.log2(frequency / middleC),
+        )
+      })
+    },
+  )
+
+  it('exposes frequency-based scale entries and the equave as exact pitch offsets', () => {
+    const source = `
+{root <- 220Hz; scale <- 275Hz 330Hz 660Hz}
+let [third, fifth, last] <- currentScale() $
+let period <- currentEquave() $
+{root <- 440Hz; equave <- 2/1}
+third fifth last period currentScale()[0] currentScale()[-1] currentEquave()
+`
+    const notes = (shape(source) as SequenceShape).children.filter(
+      (child) => child.kind === 'attack',
+    )
+    const ratios = [5 / 4, 3 / 2, 3, 3, 5 / 4, 3, 2]
+
+    expect(notes).toHaveLength(ratios.length)
+    notes.forEach(({ pitch }, index) => {
+      expect(pitch.kind).toBe('pitchOffset')
+      expect(pitch.notationValue?.strictEquals(Value.pitch(ratios[index]!))).toBe(true)
+    })
+  })
+
+  it.each(['0Hz', '-275Hz', '275ms'])('rejects %s as a scale entry', (entry) => {
+    const result = evaluateProgramShape(parse(`{root <- 220Hz; scale <- ${entry} 440Hz} 0 1`))
+
+    expect(result.diagnostics).toMatchObject([{ code: 'XP_CONTEXT', severity: 'error' }])
+    expect(result).not.toHaveProperty('shape')
+  })
+
   it('rejects non-pitches inside degree mapping expressions at runtime', () => {
     const node = parse('{3/2 @p 2/1} 0').body[0] as Expression
     const result = evaluateScoreShape(node)
