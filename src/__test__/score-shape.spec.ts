@@ -267,6 +267,20 @@ LICC()`)
     )
   })
 
+  it('preserves a key signature and realizes its accidentals in each EDO', () => {
+    const score = shape('{12edo}{key <- G} F {12edo} F {19edo} F F# F_') as SequenceShape
+    const notes = score.children.filter((child) => child.kind === 'attack')
+    const step = 1200 / 19
+
+    expect(notes.map((note) => note.pitch.value.valueOf())).toEqual([
+      600,
+      600,
+      expect.closeTo(9 * step),
+      expect.closeTo(9 * step),
+      expect.closeTo(8 * step),
+    ])
+  })
+
   it('ties Greek signature defaults to their corresponding Latin nominals', () => {
     const latin = shape('{sig <- C#} C Gam') as SequenceShape
     const greek = shape('{sig <- Gam#} C Gam') as SequenceShape
@@ -349,6 +363,27 @@ K L M N j k=`) as SequenceShape
       .filter((child) => child.kind === 'attack')
       .map((attack) => Math.round(attack.pitch.value.valueOf()))
     expect(perfectOffsets).toEqual([500, 700])
+  })
+
+  it('uses the preset for numbered degrees and keeps the Diamond-MOS pitches and modifiers', () => {
+    const score = shape('MOS{3L 2s <3>} {5ed3} 1 K j ^0 ^K') as SequenceShape
+    const notes = score.children.filter((child) => child.kind === 'attack')
+    const tritave = 1200 * Math.log2(3)
+
+    expect(notes.map((note) => note.pitch.value.valueOf())).toEqual([
+      expect.closeTo(tritave / 5),
+      expect.closeTo((2 * tritave) / 8),
+      expect.closeTo(tritave),
+      expect.closeTo(tritave / 5),
+      expect.closeTo((3 * tritave) / 8),
+    ])
+  })
+
+  it('keeps the Diamond-MOS root association across a temperament preset', () => {
+    const score = shape('MOS{5L2s; ^ <- 150c} {K as root} K {12edo} K ^K ^C') as SequenceShape
+    const notes = score.children.filter((child) => child.kind === 'attack')
+
+    expect(notes.map((note) => note.pitch.value.valueOf())).toEqual([0, 0, 150, 100])
   })
 
   it('associates and transposes Diamond-MOS pitches by their written rank', () => {

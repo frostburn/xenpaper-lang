@@ -565,13 +565,18 @@ function contextShape(
         statement.elements.some((element) => element.type === 'SignatureDeclaration')),
   )
   const signatureShape = () => {
-    let names = context.mos ? [...context.mos.nominals.keys()] : ['C', 'D', 'E', 'F', 'G', 'A', 'B']
-    if (!context.mos) {
-      const written = [...(context.signature?.values() ?? [])].flatMap((pitch) =>
+    const written = [...(context.signature?.values() ?? [])]
+    const mos = written.some((pitch) => pitch.nominal.system === 'mos') ? context.mos : undefined
+    const system: 'mos' | 'latin' = mos ? 'mos' : 'latin'
+    let names = mos ? [...mos.nominals.keys()] : ['C', 'D', 'E', 'F', 'G', 'A', 'B']
+    if (!mos) {
+      const accidentals = written.flatMap((pitch) =>
         pitch.accidentals.map((accidental) => accidental.value),
       )
-      const sharps = written.some((value) => ['#', '♯', 'x', '𝄪', 't', '‡', '𝄲'].includes(value))
-      const flats = written.some((value) => ['b', '♭', '𝄫', 'd', '𝄳'].includes(value))
+      const sharps = accidentals.some((value) =>
+        ['#', '♯', 'x', '𝄪', 't', '‡', '𝄲'].includes(value),
+      )
+      const flats = accidentals.some((value) => ['b', '♭', '𝄫', 'd', '𝄳'].includes(value))
       if (sharps && !flats) names = ['F', 'C', 'G', 'D', 'A', 'E', 'B']
       else if (flats && !sharps) names = ['B', 'E', 'A', 'D', 'G', 'C', 'F']
     }
@@ -592,7 +597,6 @@ function contextShape(
         }
       }
       if (!pitch) return []
-      const system: 'mos' | 'latin' = context.mos ? 'mos' : 'latin'
       const literal = {
         ...pitch,
         nominal: { ...pitch.nominal, value: name, system },
@@ -631,16 +635,6 @@ function contextShape(
       duration: new Fraction(0),
       origins: [origin(node, 'context')],
     }
-  }
-  if (previousContext?.mos && !context.mos) {
-    const clef: ScoreShape = {
-      kind: 'clef',
-      clef: { kind: 'treble' },
-      duration: new Fraction(0),
-      origins: [origin(node, 'context')],
-    }
-    if (!signatureDeclared) return clef
-    return sequence([clef, signatureShape()], [origin(node, 'context')])
   }
   if (signatureDeclared) return signatureShape()
   return contextAnnotation(node)

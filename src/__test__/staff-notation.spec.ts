@@ -86,19 +86,23 @@ describe('staff notation construction', () => {
     expect(diatonicStaff.children[0]).toMatchObject({ kind: 'clef', clef: { kind: 'treble' } })
   })
 
-  it('restores a treble clef when a preset leaves Diamond-MOS context', () => {
-    const evaluated = evaluateScoreShape(parse('MOS{3L4s} J {12edo} C').body[0] as Expression)
+  it('keeps the Diamond-MOS clef and note spelling across a temperament preset', () => {
+    const evaluated = evaluateScoreShape(parse('MOS{3L4s} J {12edo} K').body[0] as Expression)
     if (!('shape' in evaluated)) throw new Error('Expected a score shape.')
     const staff = constructStaffNotationShape(evaluated.shape)
     if (staff.kind !== 'sequence') throw new Error('Expected a staff sequence.')
     expect(
       staff.children.filter((child) => child.kind === 'clef').map((child) => child.clef),
-    ).toEqual([{ kind: 'diamond-mos', pattern: 'LsLsLss' }, { kind: 'treble' }])
+    ).toEqual([{ kind: 'diamond-mos', pattern: 'LsLsLss' }])
+    expect(staff.children.filter((child) => child.kind === 'note')).toMatchObject([
+      { pitch: { diamondMos: { rank: 0, pattern: 'LsLsLss' } } },
+      { pitch: { diamondMos: { rank: 1, pattern: 'LsLsLss' } } },
+    ])
   })
 
-  it('preserves a declared key signature when leaving Diamond-MOS context', () => {
+  it('engraves a Latin key signature after a switch to treble clef with MOS still declared', () => {
     const evaluated = evaluateScoreShape(
-      parse('MOS{5L2s; key<-K} J {12edo; key<-G} F').body[0] as Expression,
+      parse('MOS{5L2s; key<-K} J @clef(treble) {12edo; key<-G} F').body[0] as Expression,
     )
     if (!('shape' in evaluated)) throw new Error('Expected a score shape.')
     const staff = constructStaffNotationShape(evaluated.shape)
@@ -106,18 +110,17 @@ describe('staff notation construction', () => {
     expect(staff.children.map((child) => child.kind)).toEqual([
       'sequence',
       'note',
-      'sequence',
+      'clef',
+      'key-signature',
       'note',
     ])
     expect(staff.children[2]).toMatchObject({
-      kind: 'sequence',
-      children: [
-        { kind: 'clef', clef: { kind: 'treble' } },
-        {
-          kind: 'key-signature',
-          pitches: [{ staffPosition: 3, accidentals: ['sharp'] }],
-        },
-      ],
+      kind: 'clef',
+      clef: { kind: 'treble' },
+    })
+    expect(staff.children[3]).toMatchObject({
+      kind: 'key-signature',
+      pitches: [{ staffPosition: 3, accidentals: ['sharp'] }],
     })
   })
 

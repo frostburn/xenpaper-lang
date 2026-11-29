@@ -1218,7 +1218,8 @@ function modifyPitch(
   // scalar ratios use the current scale, and other absolute pitches map the octave.
   let shift: Value
   if (registers) {
-    let equave = mos?.equave ?? context.mos?.equave ?? Value.cents(1200)
+    const defaultMos = context.useMosModifiers === false ? undefined : context.mos
+    let equave = mos?.equave ?? defaultMos?.equave ?? Value.cents(1200)
     if (
       operand.kind === 'scalar' ||
       (operand.kind === 'pitchOffset' && operand.scaleDegree !== undefined)

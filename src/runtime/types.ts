@@ -430,6 +430,8 @@ export interface PitchContext {
   readonly signature?: ReadonlyMap<string, PitchLiteral>
   /** Active Diamond-MOS notation, installed by a MOS declaration. */
   readonly mos?: MosContext
+  /** Whether MOS supplies the default pitch modifiers for pitches outside its notation. */
+  readonly useMosModifiers?: boolean
 }
 
 export interface MosDegree {
