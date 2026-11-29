@@ -9,6 +9,7 @@ import type {
   BeatTimedMarkerEvent,
   BeatTimedNoteEvent,
   BeatTimedScore,
+  PitchAutomation,
   ScoreShape,
   ScoreShapeOptions,
 } from './types.js'
@@ -57,6 +58,25 @@ function sample(groove: Groove, beat: Fraction) {
       .add(interpolate(a.actual, index + 1 === points.length ? cycle : b.actual)),
     dynamic: interpolate(a.dynamic, b.dynamic),
     articulation: interpolate(a.articulation, b.articulation),
+  }
+}
+
+function grooveAutomation(
+  automation: PitchAutomation,
+  groove: Groove,
+  absoluteStart: Fraction,
+  performedOnset: Fraction,
+): PitchAutomation {
+  const performedBeat = (offset: Fraction) => sample(groove, absoluteStart.add(offset)).beat
+  const segments = automation.segments?.map((segment) => {
+    const start = performedBeat(segment.start)
+    const end = performedBeat(segment.start.add(segment.duration))
+    return { ...segment, start: start.sub(performedOnset), duration: end.sub(start) }
+  })
+  return {
+    ...automation,
+    duration: performedBeat(automation.duration).sub(performedOnset),
+    ...(segments && { segments }),
   }
 }
 
@@ -179,6 +199,7 @@ function perform(
       .sub(onset.beat)
       .add(end.beat.sub(slot.beat).mul(release.articulation).mul(slot.articulation)),
     dynamic: event.dynamic.mul(onset.dynamic),
+    automation: automation && grooveAutomation(automation, groove, absolute, onset.beat),
   }
   return preserveGlideOverhang(performed, timing, automation)
 }
