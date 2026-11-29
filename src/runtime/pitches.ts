@@ -339,16 +339,19 @@ export function applyPitchContextChange(
       const degrees = Array.from({ length: parsed.divisions }, (_, index) =>
         Value.equalDivision(index + 1, parsed.divisions, new Value(parsed.equave)),
       )
+      const { up, lift } = createPitchContext(mapping)
+      const { rootPitch } = context
       context = {
-        ...createPitchContext(mapping),
+        ...context,
+        mapping,
         degrees,
         degreeEquave: equave,
-        rootDisplacement: context.rootDisplacement,
-        rootFrequency: context.rootFrequency,
-        rootPitch: {
-          ...context.rootPitch,
-          rootOffset: mapFormula(context.rootPitch.formula, mapping),
-        },
+        up,
+        lift,
+        useMosModifiers: false,
+        rootPitch: rootPitch.mos
+          ? rootPitch
+          : { ...rootPitch, rootOffset: mapFormula(rootPitch.formula, mapping) },
       }
       continue
     }
@@ -1125,6 +1128,7 @@ function applyMosDeclaration(declaration: MosDeclaration, context: PitchContext)
   const result: PitchContext = {
     ...context,
     mos,
+    useMosModifiers: true,
     degrees: [...offsets.slice(1), equave],
     degreeEquave: equave,
   }
@@ -1150,7 +1154,7 @@ function applyMosDeclaration(declaration: MosDeclaration, context: PitchContext)
 export function requirePitchOperator(
   context: PitchContext,
   operator: 'up' | 'lift',
-  mos = context.mos,
+  mos = context.useMosModifiers === false ? undefined : context.mos,
 ): Value {
   const value = mos ? mos[operator] : context[operator]
   if (!value)
@@ -1168,12 +1172,13 @@ function applyPitchOperatorModifiers(
   value: Value,
   modifiers: readonly { readonly kind: string }[],
   context: PitchContext,
+  mos?: MosContext,
 ): Value {
   for (const { kind } of modifiers) {
-    if (kind === 'up') value = value.add(requirePitchOperator(context, 'up'))
-    else if (kind === 'down') value = value.sub(requirePitchOperator(context, 'up'))
-    else if (kind === 'lift') value = value.add(requirePitchOperator(context, 'lift'))
-    else if (kind === 'drop') value = value.sub(requirePitchOperator(context, 'lift'))
+    if (kind === 'up') value = value.add(requirePitchOperator(context, 'up', mos))
+    else if (kind === 'down') value = value.sub(requirePitchOperator(context, 'up', mos))
+    else if (kind === 'lift') value = value.add(requirePitchOperator(context, 'lift', mos))
+    else if (kind === 'drop') value = value.sub(requirePitchOperator(context, 'lift', mos))
   }
   return value
 }
@@ -1362,7 +1367,7 @@ export function evaluatePitchLiteral(
     if (context.rootPitch.mos?.context === context.mos) {
       rootOffset = rootOffset.sub(context.rootPitch.rootOffset)
     }
-    rootOffset = applyPitchOperatorModifiers(rootOffset, node.modifiers, context)
+    rootOffset = applyPitchOperatorModifiers(rootOffset, node.modifiers, context, context.mos)
     return {
       kind: 'absolutePitch',
       rootOffset,

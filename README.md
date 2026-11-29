@@ -151,6 +151,10 @@ Pitch-context blocks also support `tuning *<- factor`. For example,
 and MOS intervals to 102% of their current size in pitch-space while leaving the
 root frequency fixed.
 
+Temperament presets such as `{19edo}` change the numbered scale and prime
+mapping while preserving the active key signature and Diamond-MOS notation.
+Use `@clef(treble)` to switch from a Diamond-MOS staff to treble.
+
 ## Global grid context
 
 `evaluateInitialization()` compiles an enclosing zero-duration source, or a
