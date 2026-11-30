@@ -1,7 +1,7 @@
 import { Fraction } from 'xen-dev-utils/fraction'
 import { EvaluationError } from '../diagnostics.js'
-import type { ScoreShape, SourceOrigin } from './types.js'
-import { layoutNotes, type PlacedNote } from './note-layout.js'
+import type { NoteRelease, ScoreShape, SourceOrigin } from './types.js'
+import { layoutNotes, releaseFor, type PlacedNote } from './note-layout.js'
 
 function rest(duration: Fraction, origins: readonly SourceOrigin[]): ScoreShape {
   return { kind: 'rest', generated: true, duration, origins }
@@ -51,6 +51,7 @@ function materialize(
         const attack = {
           ...node,
           duration: note.duration,
+          ...(note.release && { release: note.release }),
           origins: note.origins,
           automation: note.automation,
         }
@@ -81,16 +82,27 @@ export function tieScoreShapes(
   const removed = new Set<PlacedNote>()
   for (const source of sources.notes) {
     let end: Fraction | undefined
+    let soundingEnd: Fraction | undefined
+    let release: NoteRelease | undefined
     const matched: SourceOrigin[] = []
     for (const target of targets.notes) {
       if (!source.pitch.value.equals(target.pitch.value)) continue
       removed.add(target)
-      const release = left.duration.add(target.start).add(target.duration)
-      if (!end || release.compare(end) > 0) end = release
+      const start = left.duration.add(target.start)
+      const targetEnd = start.add(target.duration)
+      if (!end || targetEnd.compare(end) > 0) end = targetEnd
+      const slot = releaseFor(target)
+      const slotStart = start.add(slot.start)
+      const targetRelease = slotStart.add(slot.duration.mul(slot.articulation))
+      if (!soundingEnd || targetRelease.compare(soundingEnd) > 0) {
+        soundingEnd = targetRelease
+        release = { ...slot, start: slotStart.sub(source.start) }
+      }
       for (const origin of target.origins) matched.push(origin)
     }
     if (end) {
       source.duration = end.sub(source.start)
+      source.release = release
       source.origins = [...source.origins, ...origins, ...matched]
     }
   }

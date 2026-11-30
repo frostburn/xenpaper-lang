@@ -601,6 +601,8 @@ export interface AttackShape extends ShapeBase {
   readonly justIntonation?: boolean
   /** Sounding duration as a proportion of the occupied rhythmic duration. */
   readonly articulation?: Fraction
+  /** Playback release slot of a note sustained through a tie or glissando. */
+  readonly release?: NoteRelease
   /** Shorthand marks retained for staff engraving. */
   readonly articulationMarks?: readonly string[]
   /** Extension-owned prevailing state captured at this attack. */
@@ -610,6 +612,13 @@ export interface AttackShape extends ShapeBase {
 }
 
 export type DynamicMark = 'ppp' | 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fff'
+
+export interface NoteRelease {
+  /** Offset from the sounding note's onset to the slot that governs its release. */
+  readonly start: Fraction
+  readonly duration: Fraction
+  readonly articulation: Fraction
+}
 
 export interface PitchAutomation {
   readonly curve: string
@@ -633,6 +642,8 @@ export interface PitchAutomationSegment {
   /** Offset from the beginning of the owning attack. */
   readonly start: Fraction
   readonly duration: Fraction
+  /** Source articulation before the segment is projected to playback. */
+  readonly articulation?: Fraction
 }
 
 export interface AttackAppearance {
@@ -651,6 +662,8 @@ export interface ContinueShape extends ShapeBase {
   readonly kind: 'continue'
   /** Whether this continuation also stretches pitch automation on the active attack. */
   readonly extendsAutomation?: boolean
+  /** Playback timing of the glissando targets in attack order. */
+  readonly glissandoTargets?: readonly Pick<AttackShape, 'duration' | 'articulation' | 'release'>[]
 }
 
 export interface BarlineShape extends ShapeBase {

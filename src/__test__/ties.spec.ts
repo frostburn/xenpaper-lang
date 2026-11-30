@@ -25,6 +25,17 @@ function timing(source: string) {
 }
 
 describe('binary ties', () => {
+  it.each([
+    ['@art(50%) 0 -> 0', '2', '3/2'],
+    ['(@art(25%) 0) -> (@art(75%) 0)', '2', '7/4'],
+    ['@art(50%) (0 -> 0)=', '3', '2'],
+    ['@art(50%) [0 -> 0]', '1', '3/4'],
+    ['@art(50%) 0 -> 0 -> 0', '3', '5/2'],
+    ['0 -> ((@art(25%) 0=), (@art(150%) 0))', '3', '5/2'],
+  ])('applies articulation to the release slot in %s', (source, duration, release) => {
+    expect(timing(source)).toEqual({ duration, notes: [['0', release]] })
+  })
+
   it('continues the last note of a tie with no matching pitches', () => {
     expect(timing('(C -> D)= E')).toEqual(timing('(C D)= E'))
   })
