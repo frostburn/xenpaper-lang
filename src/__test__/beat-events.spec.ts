@@ -30,6 +30,57 @@ const audibleResult = (source: string, includeLabels = true) => {
 }
 
 describe('beat event expansion', () => {
+  it.each([
+    ['@groove([0=0]) @2 @gliss 0 7 12', ['0', '1'], '1', [['0', '2/3']]],
+    [
+      '@groove([0=0]) @2 0 @gliss 7 @gliss 12 7 0',
+      ['0', '2/3', '2'],
+      '4/3',
+      [
+        ['0', '1/3'],
+        ['1/3', '2/3'],
+      ],
+    ],
+    ['@groove([0=0]) @2 0 @gliss 7? 12', ['0', '2/3'], '1/3', [['0', '0']]],
+  ] as const)(
+    'places glissando segments on the groove grid in %s',
+    (source, starts, duration, segments) => {
+      const notes = score(source).events.filter((event) => event.kind === 'note')
+      expect(notes.map(({ start }) => start.toFraction())).toEqual(starts)
+      const glide = notes.find(({ automation }) => automation)
+      expect(glide?.duration.toFraction()).toBe(duration)
+      expect(glide?.automation?.duration.toFraction()).toBe(segments[0][1])
+      expect(
+        glide?.automation?.segments?.map(({ start, duration }) => [
+          start.toFraction(),
+          duration.toFraction(),
+        ]),
+      ).toEqual(segments)
+    },
+  )
+
+  it('uses the inherited groove phase for a glissando in an offset clip', () => {
+    const { initialization, diagnostics } = evaluateInitialization(parse('@groove([0=0]) . .'), {
+      allowDuration: true,
+    })
+    expect(diagnostics).toEqual([])
+    const result = expandToBeatEvents(parse('@2 @gliss 0 7'), {
+      initialization,
+      beatOffset: new Fraction(1, 2),
+    })
+    expect(result.diagnostics).toEqual([])
+    if (!('score' in result)) throw new Error('Expected a beat-timed score.')
+    const glide = result.score.events.find((event) => event.kind === 'note')
+    expect(glide).toMatchObject({
+      start: new Fraction(1, 6),
+      duration: new Fraction(1),
+      automation: {
+        duration: new Fraction(1, 3),
+        segments: [{ start: new Fraction(0), duration: new Fraction(1, 3) }],
+      },
+    })
+  })
+
   it('fits a returned phrase to an exact beat duration regardless of subdivision', () => {
     const result = audibleResult(`
 let span <- 3/2 * 1beat
