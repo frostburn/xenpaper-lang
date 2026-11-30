@@ -106,10 +106,21 @@ node scripts/dump-events.mjs --json --source '[C D E] F='
 
 The table shows notes and markers in playback order, with each event's first
 source location as `line:column`. Pitched notes use cents relative to the default root
-(C4), and explicitly authored frequencies display in Hz. JSON preserves all
-source spans and pitch automation, and writes exact beat positions, durations,
-and dynamics as fraction strings for comparison across runs. Diagnostics go to
-stderr. Syntax and evaluation errors exit with status 1.
+(C4), and explicitly authored frequencies display in Hz. When a score contains
+glissandi, a second table shows each segment's performed start and end beats,
+duration, pitches, and easing curve. The `Source` column identifies the owning
+note's first source location.
+
+```sh
+node scripts/dump-events.mjs -e '@2 @gliss 0 7 12'
+node scripts/dump-events.mjs -e '@groove([0=0]) @2 @gliss 0 7 12'
+```
+
+The glide ends at beat `1/2` on the straight grid and beat `2/3` with the groove.
+
+JSON preserves all source spans and pitch automation. It writes exact beat
+positions, durations, and dynamics as fraction strings for comparison across
+runs. Diagnostics go to stderr. Syntax and evaluation errors exit with status 1.
 
 For sample scores, repeat `--sample NAME` for each configured sample. The event
 label identifies the sample, and the pitch reflects the runtime's degree-zero

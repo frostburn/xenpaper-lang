@@ -45,28 +45,13 @@ function dumpEvent(event) {
   }
 }
 
-function printTable(duration, events) {
-  const rows = [['Beat', 'Duration', 'Event', 'Label', 'Pitch', 'Dynamic', 'Source']]
-  for (const event of events) {
-    const position = event.origins[0]?.start
-    const source = position ? `${position.line}:${position.column}` : '–'
-    const label = event.label === null ? '–' : JSON.stringify(event.label)
-    if (event.kind === 'marker') {
-      rows.push([event.start, '–', event.marker, label, '–', '–', source])
-    } else {
-      const pitch =
-        event.pitch.kind === 'frequency' ? `${event.pitch.hz} Hz` : `${event.pitch.cents}¢`
-      rows.push([event.start, event.duration, 'note', label, pitch, event.dynamic, source])
-    }
-  }
-
+function printRows(rows) {
   const widths = rows[0].map((column) => column.length)
   for (const row of rows) {
     row.forEach((cell, index) => {
       widths[index] = Math.max(widths[index], cell.length)
     })
   }
-  console.log(`Score duration: ${duration} beats`)
   for (const row of rows) {
     console.log(
       row
@@ -74,6 +59,62 @@ function printTable(duration, events) {
         .join('  ')
         .trimEnd(),
     )
+  }
+}
+
+function formatPitch(pitch) {
+  const value = dumpPitch(pitch)
+  return value.kind === 'frequency' ? `${value.hz} Hz` : `${value.cents}¢`
+}
+
+function printTable(score) {
+  const rows = [['Beat', 'Duration', 'Event', 'Label', 'Pitch', 'Dynamic', 'Source']]
+  const glides = []
+  for (const event of score.events) {
+    const position = event.origins[0]?.location.start
+    const source = position ? `${position.line}:${position.column}` : '–'
+    const label = event.label == null ? '–' : JSON.stringify(event.label)
+    const beat = event.start.toFraction()
+    if (event.kind === 'marker') {
+      rows.push([beat, '–', event.marker, label, '–', '–', source])
+      continue
+    }
+    rows.push([
+      beat,
+      event.duration.toFraction(),
+      'note',
+      label,
+      formatPitch(event.pitch),
+      event.dynamic.toFraction(),
+      source,
+    ])
+    if (!event.automation) continue
+    for (const segment of event.automation.segments ?? [event.automation]) {
+      const start = segment.start ? event.start.add(segment.start) : event.start
+      glides.push({
+        start,
+        row: [
+          start.toFraction(),
+          start.add(segment.duration).toFraction(),
+          segment.duration.toFraction(),
+          label,
+          formatPitch(segment.from),
+          formatPitch(segment.to),
+          segment.curve,
+          source,
+        ],
+      })
+    }
+  }
+  console.log(`Score duration: ${score.duration.toFraction()} beats`)
+  printRows(rows)
+  if (glides.length) {
+    glides.sort((a, b) => a.start.compare(b.start))
+    console.log('\nGlissando segments')
+    printRows([
+      ['Start beat', 'End beat', 'Duration', 'Note', 'From', 'To', 'Curve', 'Source'],
+      ...glides.map(({ row }) => row),
+    ])
   }
 }
 
@@ -139,10 +180,11 @@ async function main() {
     console.log(renderPianoRoll(score, { color: !values['no-color'] }))
     return
   }
-  const duration = score.duration.toFraction()
-  const events = score.events.map(dumpEvent)
-  if (values.json) console.log(JSON.stringify({ duration, events }, null, 2))
-  else printTable(duration, events)
+  if (values.json) {
+    const duration = score.duration.toFraction()
+    const events = score.events.map(dumpEvent)
+    console.log(JSON.stringify({ duration, events }, null, 2))
+  } else printTable(score)
 }
 
 try {
