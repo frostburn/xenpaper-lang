@@ -121,6 +121,34 @@ function articulateAutomation(note: PlacedNote): PlacedNote['automation'] {
   }
 }
 
+function automationEnd(automation: PlacedNote['automation']): Fraction | undefined {
+  const segments = automation?.segments
+  const last = segments && segments.length > 1 ? segments.at(-1) : undefined
+  return last ? last.start.add(last.duration) : automation?.duration
+}
+
+function preserveGlideOverhang(
+  event: BeatTimedNoteEvent,
+  timing: PlacedNote,
+  articulatedAutomation: PlacedNote['automation'],
+): BeatTimedNoteEvent {
+  const writtenEnd = automationEnd(timing.automation)
+  const articulatedEnd = automationEnd(articulatedAutomation)
+  // A legato glide may outlast the target's gate. A written tail cut still
+  // clips a glide whose nominal endpoint lies beyond the remaining slot.
+  if (
+    !writtenEnd ||
+    !articulatedEnd ||
+    writtenEnd.compare(timing.duration) > 0 ||
+    articulatedEnd.compare(writtenEnd) <= 0
+  )
+    return event
+  const performedEnd = automationEnd(event.automation)
+  return performedEnd && performedEnd.compare(event.duration) > 0
+    ? { ...event, duration: performedEnd }
+    : event
+}
+
 function perform(
   note: ScheduledNote,
   timeline: Flattened | undefined,
@@ -138,27 +166,13 @@ function perform(
       : note.groove
   if (!groove) {
     const duration = release.start.add(release.duration.mul(release.articulation))
-    const lastGlide = automation?.segments?.at(-1)
-    const glideEnd = lastGlide ? lastGlide.start.add(lastGlide.duration) : automation?.duration
-    const authored = timing.automation
-    const segments = authored?.segments
-    const last = segments && segments.length > 1 ? segments.at(-1) : undefined
-    const writtenGlideEnd = last ? last.start.add(last.duration) : authored?.duration
-    // A legato glide may outlast the target's gate. A written tail cut still
-    // clips a glide whose nominal endpoint lies beyond the remaining slot.
-    const overhang =
-      glideEnd &&
-      writtenGlideEnd &&
-      glideEnd.compare(writtenGlideEnd) > 0 &&
-      writtenGlideEnd.compare(timing.duration) <= 0 &&
-      glideEnd.compare(duration) > 0
-    return { ...event, duration: overhang ? glideEnd : duration }
+    return preserveGlideOverhang({ ...event, duration }, timing, automation)
   }
   const onset = sample(groove, absolute)
   const slotStart = absolute.add(release.start)
   const slot = release.start.n ? sample(groove, slotStart) : onset
   const end = sample(groove, slotStart.add(release.duration))
-  return {
+  const performed = {
     ...event,
     start: onset.beat.sub(offset),
     duration: slot.beat
@@ -166,6 +180,7 @@ function perform(
       .add(end.beat.sub(slot.beat).mul(release.articulation).mul(slot.articulation)),
     dynamic: event.dynamic.mul(onset.dynamic),
   }
+  return preserveGlideOverhang(performed, timing, automation)
 }
 
 export function flattenScoreSemantics(

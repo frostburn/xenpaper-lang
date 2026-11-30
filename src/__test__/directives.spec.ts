@@ -486,6 +486,8 @@ describe('directive runtime', () => {
     ['[@art(25%) @gliss 0 7] 12', '5/8', [['0', '1/8']], ['0', '1']],
     ['@gliss (@art(50%) 0 -> 0) 7', '3', [['0', '3/2']], ['0']],
     ['@art(200%) @gliss 0 @art(0%) 7', '2', [['0', '2']], ['0']],
+    ['@groove(C C) @art(200%) @gliss 0 @art(0%) 7', '2', [['0', '2']], ['0']],
+    ['@groove(C C) (@art(200%) @gliss 0= @art(0%) 7)?? 12', '1', [['0', '4']], ['0', '1']],
     [
       '@art(25%) @gliss 0 @art(50%) @gliss 7 @art(75%) 12 0',
       '11/4',
@@ -511,6 +513,13 @@ describe('directive runtime', () => {
       ).toEqual(segments)
     },
   )
+
+  it('sustains a glide through its performed endpoint under swing', () => {
+    const [slide] = notes('@groove([0=0]) @2 @art(150%) @gliss 0 @art(0%) 7')
+    const segment = slide?.automation?.segments?.[0]
+    expect(segment?.duration.compare(new Fraction(2, 3))).toBeGreaterThan(0)
+    expect(slide?.duration.toFraction()).toBe(segment?.duration.toFraction())
+  })
 
   it('uses the release articulation of each glissando target voice', () => {
     const events = notes('@gliss (0, 4) ((@art(25%) 7), (@art(50%) 11)) 12')
