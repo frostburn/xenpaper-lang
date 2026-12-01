@@ -269,6 +269,30 @@ fit(${transposed}, 8beat) E
     expect(audibleResult(source)).toEqual(audibleResult(writtenOut))
   })
 
+  it('sequences a binding with a separate parenthesized note', () => {
+    expect(audibleResult('let bassline <- [C D] $ bassline (E)', false)).toEqual(
+      audibleResult('[C D] E', false),
+    )
+  })
+
+  it('flattens an implicit sequence argument in a nested-loop bassline', () => {
+    const source = `
+let i <- 7/1
+let bassline <- [i rd 2]
+while (i @ne 1/1) {
+  i <- 3*i + 1
+  while (@not (i mod 2)) {
+    i <- i / 2
+  }
+  bassline <- flat(bassline i rd 2)
+}
+asSequence(bassline)
+`
+    expect(audibleResult(source, false)).toEqual(
+      audibleResult('7/4 11/8 17/16 13/8 5/4 1/1', false),
+    )
+  })
+
   it.each([
     ['4::6 modc 6::8', 'let lower <- 4::6 $ let higher <- 6::8 $ lower modc higher'],
     ['4::6 rdc (2/1 * 6::8)', 'let lower <- 4::6 $ let higher <- 2/1 * 6::8 $ lower rdc higher'],

@@ -348,7 +348,7 @@ PrimaryExpression
   / MonzoLiteral
   / MosIntervalLiteral
   / IntervalLiteral
-  / TightCallExpression
+  / CallExpression
   / !DrumSampleLiteral pitch:MosPitchLiteral { return pitch; }
   / !DrumSampleLiteral pitch:PitchLiteral { return pitch; }
   / EqualDivisionLiteral
@@ -358,11 +358,10 @@ PrimaryExpression
   / RealLiteral
   / DecimalLiteral
   / IntegerLiteral
-  / CallExpression
   // Callers enumerate the bare words that are sample leaves. This keeps
   // identifiers and calls available in every context while allowing names
   // such as `bd` to take precedence over pitch spellings when requested.
-  / DrumSampleLiteral
+  / !CallStart @DrumSampleLiteral
   / IdentifierExpression
 
 LambdaExpression
@@ -815,23 +814,33 @@ ContextPreset
     }
 
 CallExpression
-  = callee:CallName Spacing args:CallArguments {
+  = callee:NonPitchCallName CallOpening Spacing args:CallArgument|.., Comma| Spacing ")" {
+      return node('CallExpression', { callee, arguments: args });
+    }
+  // Keep compact pitch-plus-group syntax like C(D E) available where the
+  // original single-expression argument grammar falls through to a pitch.
+  / &(PitchLiteral / MosPitchLiteral) callee:CallName CallOpening
+    Spacing args:Expression|.., Comma| Spacing ")" {
       return node('CallExpression', { callee, arguments: args });
     }
 
-// Pitch-shaped function names need an attached opening parenthesis to win over
-// pitch literals without making failed call attempts consume comments as spacing.
-TightCallExpression
-  = callee:CallName args:CallArguments {
-      return node('CallExpression', { callee, arguments: args });
-    }
+// Reserve an attached opening parenthesis for calls with ordinary names even
+// when parsing their arguments fails.
+CallStart
+  = NonPitchCallName CallOpening
+
+NonPitchCallName
+  = !(PitchLiteral / MosPitchLiteral) @CallName
 
 // `v(...)` lowers a grouped score; it is never a function call.
 CallName
   = !("v" !IdentifierContinue) @MusicalIdentifier
 
-CallArguments
-  = !PatternAssignmentStart "(" Spacing @Expression|.., Comma| Spacing ")"
+CallOpening
+  = !PatternAssignmentStart "("
+
+CallArgument
+  = items:Expression|1.., Spacing| { return sequence(items); }
 
 // Declarations are score items with no duration. Their bindings become visible
 // only to following items in the same lexical sequence. Nested groups and
@@ -973,7 +982,7 @@ LocatedIdentifier
     }
 
 IdentifierExpression
-  = !("v" &DownPrefixOperandStart) name:MusicalIdentifier {
+  = !CallStart !("v" &DownPrefixOperandStart) name:MusicalIdentifier {
       return node('Identifier', { name });
     }
 

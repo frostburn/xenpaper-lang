@@ -687,7 +687,12 @@ declares `pi` and defines helpers such as `sqrt`, `range`, `cps`, and `eulerGenu
 Ordinary lexical shadowing can replace these names in a narrower scope.
 
 Named `fn` declarations and lambdas can be stored in variables, passed as
-arguments, and returned. Call a function-valued binding with `name(...)`.
+arguments, and returned. Call a function-valued binding with `name(...)`, with
+the opening parenthesis immediately after the name. Whitespace before the
+parenthesis starts a separate score group, as in `bassline (i rd 2)`.
+Adjacent score expressions within one argument form a sequence. For example,
+`fit(C D, 2beat)` takes a two-note sequence and a duration. Use parentheses for
+a parallel argument, as in `fit((C, D), 2beat)`.
 Array helpers accept callable values with the appropriate number of arguments,
 including any optional parameters on a named function.
 
