@@ -42,7 +42,6 @@ describe('parser results for tools', () => {
         { type: 'BindingAssignment', name: { name: 'bar' } },
       ],
     })
-    expect(parse('foo (bar, baz)').body[0]).toMatchObject({ type: 'CallExpression', callee: 'foo' })
     expect(parse('foo (bar, baz) <- (D, E)').body[0]).toMatchObject({
       type: 'Sequence',
       items: [{ type: 'Identifier', name: 'foo' }, { type: 'DestructuringAssignment' }],
@@ -155,6 +154,77 @@ describe('parenthesized parallels', () => {
       { type: 'CallExpression', arguments: [{ type: 'Parallel', branches: [{ raw: 'C' }] }] },
     ])
     expect(parse('() => C').body).toMatchObject([{ type: 'LambdaExpression', parameters: [] }])
+  })
+})
+
+describe('call syntax', () => {
+  it('distinguishes attached calls from separate score groups', () => {
+    expect(parse('bassline (i rd 2)').body).toMatchObject([
+      {
+        type: 'Sequence',
+        items: [
+          { type: 'Identifier', name: 'bassline' },
+          { type: 'Group', expression: { type: 'BinaryExpression', operator: 'rd' } },
+        ],
+      },
+    ])
+    expect(parse('bassline(i rd 2)').body).toMatchObject([
+      {
+        type: 'CallExpression',
+        callee: 'bassline',
+        arguments: [{ type: 'BinaryExpression', operator: 'rd' }],
+      },
+    ])
+    expect(parse('C(D E)').body).toMatchObject([
+      {
+        type: 'Sequence',
+        items: [
+          { type: 'PitchLiteral', raw: 'C' },
+          { type: 'Group', expression: { type: 'Sequence', items: [{ raw: 'D' }, { raw: 'E' }] } },
+        ],
+      },
+    ])
+  })
+
+  it('groups adjacent expressions into one argument and separates arguments at commas', () => {
+    expect(parse('flat(bassline i rd 2)').body).toMatchObject([
+      {
+        type: 'CallExpression',
+        callee: 'flat',
+        arguments: [
+          {
+            type: 'Sequence',
+            items: [
+              { type: 'Identifier', name: 'bassline' },
+              { type: 'BinaryExpression', operator: 'rd' },
+            ],
+          },
+        ],
+      },
+    ])
+    expect(parse('fit(C D, 2beat)').body).toMatchObject([
+      {
+        type: 'CallExpression',
+        callee: 'fit',
+        arguments: [
+          { type: 'Sequence', items: [{ raw: 'C' }, { raw: 'D' }] },
+          { type: 'QuantityLiteral', raw: '2beat' },
+        ],
+      },
+    ])
+  })
+
+  it.each(['flat', 'kick'])('reports syntax errors inside an attached %s() call', (name) => {
+    const source = `${name}(C $ D)`
+    const result = tryParse(source, { grammarSource: 'clip', drumSamples: ['kick'] })
+    expect(result).not.toHaveProperty('program')
+    expect(result.diagnostics).toMatchObject([
+      {
+        code: 'XP_SYNTAX',
+        severity: 'error',
+        locations: [{ source: 'clip', start: { offset: source.indexOf('$') } }],
+      },
+    ])
   })
 })
 
