@@ -906,8 +906,8 @@ StringLiteral
   = value:QuotedString { return node('StringLiteral', { value }); }
 
 QuotedString
-  = "<<" parts:(StringEscape / !">>" @[^\\\x00-\x1F])* ">>" { return parts.join(''); }
-  / "«" parts:(StringEscape / [^»\\\x00-\x1F])* "»" { return parts.join(''); }
+  = "<<" parts:(StringEscape / [\r\n] / !">>" @[^\\\x00-\x1F])* ">>" { return parts.join(''); }
+  / "«" parts:(StringEscape / [\r\n] / [^»\\\x00-\x1F])* "»" { return parts.join(''); }
 
 StringEscape
   = "\\" @(">" / "»")
