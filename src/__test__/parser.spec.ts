@@ -1098,6 +1098,32 @@ describe('Xenpaper surface grammar', () => {
     expect(parse(source).body[0]).toMatchObject({ type: 'StringLiteral', value })
   })
 
+  it.each([
+    ['<<', '>>'],
+    ['«', '»'],
+  ])('preserves literal line endings in %s…%s strings', (opening, closing) => {
+    const value = 'first\nsecond\r\nthird\rfourth'
+    expect(parse(opening + value + closing).body).toMatchObject([{ type: 'StringLiteral', value }])
+    expect(tryParse(opening + 'raw\ttab' + closing).diagnostics).toMatchObject([
+      { code: 'XP_SYNTAX' },
+    ])
+  })
+
+  it('keeps multiline strings within their binding and recognizes following score items', () => {
+    const value = 'first\n# text inside the string'
+    const program = parse(`let message <- «${value}»\nC # score comment`)
+    expect(program.body).toMatchObject([
+      {
+        type: 'Sequence',
+        items: [
+          { type: 'VariableDeclaration', value: { type: 'StringLiteral', value } },
+          { type: 'PitchLiteral', raw: 'C' },
+        ],
+      },
+    ])
+    expect(program.comments).toMatchObject([{ raw: '# score comment' }])
+  })
+
   it.each(['<<missing»', '«missing>>'])('rejects mismatched string delimiters in %s', (source) => {
     expect(() => parse(source)).toThrow(/end of input/)
   })

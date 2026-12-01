@@ -781,9 +781,10 @@ melody[tail]
 
 ## Strings and records
 
-Write string literals as `<<text>>` or `«text»`. Both forms accept JSON
-escapes such as `\n`, as well as `\>` and `\»` for literal closing
-characters. Double quotes inside either form can be written directly.
+Write string literals as `<<text>>` or `«text»`. Both forms can span lines and
+preserve the line endings as written. They accept JSON escapes such as `\n`,
+as well as `\>` and `\»` for literal closing characters. Double quotes inside
+either form can be written directly.
 Use `+` to concatenate strings, `@eq` to compare them, and `[index]` to
 select a Unicode code point. String indices start at zero, with negative
 indices counting from the end.
